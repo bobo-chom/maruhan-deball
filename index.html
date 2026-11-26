@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#142b4a">
+<link rel="manifest" href="manifest.webmanifest">
+<title>マルハン出玉分析室</title>
+<style>
+:root{font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif;color:#172033;background:#f4f6fa}
+body{margin:0}header{background:#142b4a;color:white;padding:18px 16px}h1{font-size:21px;margin:0 0 5px}header p{margin:0;font-size:13px;opacity:.85}
+main{max-width:900px;margin:auto;padding:14px}.panel{background:white;border-radius:14px;padding:15px;margin:12px 0;box-shadow:0 2px 8px #15243a12}
+h2{font-size:17px;margin:0 0 12px}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+label{font-size:13px;color:#45516a;display:block}input,select,button{font:inherit}input,select{box-sizing:border-box;width:100%;padding:10px;border:1px solid #ccd3df;border-radius:8px;margin-top:4px;background:white}
+button{border:0;border-radius:9px;padding:11px 14px;background:#1769aa;color:white;font-weight:650;margin:5px 4px 0 0}button.secondary{background:#e9eef5;color:#172033}button.danger{background:#a52d37}
+.note{font-size:12px;color:#667085;line-height:1.6}.actions{margin-top:12px}table{width:100%;border-collapse:collapse;font-size:13px;white-space:nowrap}th,td{padding:8px;border-bottom:1px solid #e5e9f0;text-align:right}th:first-child,td:first-child{text-align:left}.tablewrap{overflow:auto}
+.stat{display:inline-block;background:#edf3fa;padding:8px 10px;border-radius:8px;margin:3px;font-size:13px}
+@media(max-width:520px){.grid{grid-template-columns:1fr 1fr}.panel{padding:12px}}
+</style>
+</head>
+<body>
+<header><h1>マルハン出玉分析室</h1><p>スクリーンショットの数値を記録して、台・機種ごとの履歴を蓄積</p></header>
+<main>
+<section class="panel">
+<h2>① データを登録</h2>
+<div class="grid">
+<label>日付<input id="date" type="date"></label>
+<label>店舗名<input id="store" value="マルハン弘前安原店"></label>
+<label>機種名<input id="machine" placeholder="例：マイジャグラーV"></label>
+<label>台番号<input id="number" type="number" placeholder="例：0631"></label>
+<label>BB<input id="bb" type="number" min="0"></label>
+<label>RB<input id="rb" type="number" min="0"></label>
+<label>総回転数<input id="games" type="number" min="0"></label>
+<label>現在スタート<input id="start" type="number" min="0"></label>
+<label>差枚（任意）<input id="diff" type="number" placeholder="不明なら空欄"></label>
+<label>メモ<input id="memo" placeholder="任意"></label>
+</div>
+<div class="actions"><button id="save">この台を保存</button><button class="secondary" id="clear">入力をクリア</button></div>
+<p class="note">※画像の文字を自動で正確に読み取る機能はまだ搭載していません。スクリーンショットを見ながら数値を入力してください。BB・RB・回転数は保存前に確認してください。</p>
+</section>
+<section class="panel">
+<h2>② 蓄積データ</h2>
+<div id="summary"></div>
+<div class="actions"><button class="secondary" id="csv">CSVを書き出す</button><button class="secondary" id="backup">バックアップ</button><button class="secondary" id="restoreBtn">復元</button><input id="restoreFile" type="file" accept="application/json" hidden></div>
+<div class="tablewrap"><table><thead><tr><th>日付</th><th>機種</th><th>台</th><th>BB</th><th>RB</th><th>回転</th><th>合成</th><th>差枚</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+<p class="note">データはこのスマホのブラウザ内に保存されます。ブラウザのデータ削除や端末変更に備え、定期的にバックアップしてください。</p>
+</section>
+<section class="panel">
+<h2>③ 簡易分析</h2>
+<label>分析する機種<select id="filter"><option value="">全機種</option></select></label>
+<div id="analysis" class="actions"></div>
+</section>
+</main>
+<script>
+const $=id=>document.getElementById(id), key='maruhan-deball-v1';
+let data=[]; try{data=JSON.parse(localStorage.getItem(key)||'[]')}catch(e){}
+$('date').value=new Date().toLocaleDateString('sv-SE');
+function saveData(){localStorage.setItem(key,JSON.stringify(data));render()}
+function num(id){return $(''+id).value===''?null:Number($(''+id).value)}
+$('save').onclick=()=>{
+ const row={id:Date.now()+Math.random(),date:$('date').value,store:$('store').value.trim(),machine:$('machine').value.trim(),number:$('number').value.trim(),bb:num('bb'),rb:num('rb'),games:num('games'),start:num('start'),diff:num('diff'),memo:$('memo').value.trim()};
+ if(!row.date||!row.machine||!row.number){alert('日付・機種名・台番号を入力してください');return}
+ if(row.bb===null||row.rb===null||row.games===null){alert('BB・RB・総回転数を入力してください');return}
+ data.push(row);saveData();alert('保存しました')
+};
+$('clear').onclick=()=>['machine','number','bb','rb','games','start','diff','memo'].forEach(x=>$(x).value='');
+function ratio(r){let n=(r.bb||0)+(r.rb||0);return n?Math.round(r.games/n):'-'}
+function render(){
+ $('rows').innerHTML=data.slice().sort((a,b)=>(b.date+b.number).localeCompare(a.date+a.number)).map(r=>`<tr><td>${r.date}</td><td>${esc(r.machine)}</td><td>${esc(r.number)}</td><td>${r.bb}</td><td>${r.rb}</td><td>${r.games}</td><td>1/${ratio(r)}</td><td>${r.diff??'-'}</td><td><button class="danger" onclick="del('${r.id}')">削除</button></td></tr>`).join('');
+ let machines=[...new Set(data.map(x=>x.machine))].sort(), old=$('filter').value;
+ $('filter').innerHTML='<option value="">全機種</option>'+machines.map(m=>`<option>${esc(m)}</option>`).join('');$('filter').value=machines.includes(old)?old:'';
+ $('summary').innerHTML=`<span class="stat">登録件数：${data.length}</span><span class="stat">機種数：${machines.length}</span><span class="stat">台数：${new Set(data.map(x=>x.number)).size}</span>`;
+ analyze();
+}
+function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+window.del=id=>{if(confirm('この記録を削除しますか？')){data=data.filter(x=>String(x.id)!==id);saveData()}};
+function analyze(){let m=$('filter').value, a=data.filter(x=>!m||x.machine===m), g=a.reduce((s,x)=>s+(x.games||0),0), b=a.reduce((s,x)=>s+(x.bb||0),0),r=a.reduce((s,x)=>s+(x.rb||0),0),d=a.filter(x=>x.diff!==null),diff=d.reduce((s,x)=>s+x.diff,0);$('analysis').innerHTML=`<span class="stat">対象記録：${a.length}件</span><span class="stat">総回転：${g.toLocaleString()}G</span><span class="stat">BB：${b}</span><span class="stat">RB：${r}</span><span class="stat">合成：${b+r?'1/'+Math.round(g/(b+r)):'-'}</span><span class="stat">差枚合計：${d.length?diff.toLocaleString()+'枚':'未登録'}</span><p class="note">この集計は登録データの単純合算です。設定推測や勝率を保証するものではありません。</p>`}
+$('filter').onchange=analyze;
+$('csv').onclick=()=>{let cols=['date','store','machine','number','bb','rb','games','start','diff','memo'];let csv=[cols.join(','),...data.map(r=>cols.map(k=>'"'+String(r[k]??'').replace(/"/g,'""')+'"').join(','))].join('\r\n');download(new Blob(['\ufeff'+csv],{type:'text/csv'}),'maruhan-data.csv')};
+$('backup').onclick=()=>download(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}),'maruhan-backup.json');
+$('restoreBtn').onclick=()=>$('restoreFile').click();
+$('restoreFile').onchange=async e=>{try{let x=JSON.parse(await e.target.files[0].text());if(!Array.isArray(x))throw 0;if(confirm('現在のデータを置き換えて復元しますか？')){data=x;saveData()}}catch(_){alert('バックアップファイルを読み込めませんでした')}e.target.value=''};
+function download(blob,name){let a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;a.click();URL.revokeObjectURL(a.href)}
+render();
+if('serviceWorker'in navigator)window.addEventListener('load',()=>navigator.serviceWorker.register('./sw.js').catch(()=>{}));
+</script>
+</body></html>
